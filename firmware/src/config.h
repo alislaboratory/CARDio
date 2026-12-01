@@ -12,6 +12,8 @@ constexpr int kI2cScl = 8;   // MAX30102 SCL. Also a strap pin.
 
 namespace cfg {
 
+constexpr char kFirmwareVersion[] = "1.1.0";
+
 // --- Timing -----------------------------------------------------------------
 // I2C stays off for this long after every reset (it is the startup animation).
 // If a firmware ever misbehaves, this is the window in which a plain upload
@@ -57,5 +59,17 @@ constexpr int kMaxSettleSamples = 300;
 constexpr float kMinBpm = 35.0f;
 constexpr float kMaxBpm = 210.0f;
 constexpr int kLockBeats = 5;  // consistent beats before the reading is trusted
+
+// --- Wi-Fi (CARDio Companion app) --------------------------------------------
+// Password for the card's own "CARDio-XXXX" network (WPA2 needs 8+ characters).
+constexpr char kApPassword[] = "heartbeat";
+constexpr uint32_t kStaConnectTimeoutMs = 15000;  // give up joining and become an access point
+constexpr uint32_t kStaLostMs = 30000;            // network gone this long: become an access point
+constexpr uint32_t kStaRetryMs = 60000;           // as an idle access point, look for the saved network
+constexpr uint32_t kApLingerMs = 4000;            // after joining, keep the access point up this long
+// Plenty for the same room, and keeps the transmit current peaks (and the
+// AMS1117's temperature) down. Raise towards WIFI_POWER_19_5dBm for range.
+#define CARDIO_WIFI_TX_POWER WIFI_POWER_13dBm
+constexpr uint32_t kStatusFrameMs = 200;          // telemetry rate when the sensor isn't streaming
 
 }  // namespace cfg
