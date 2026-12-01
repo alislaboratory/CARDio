@@ -72,7 +72,7 @@ The card is always reachable one of two ways:
 | **Station** | A Wi-Fi network has been saved and is in range | Bonjour service `_cardio._tcp` (also `cardio-xxxx.local`) |
 | **Access point** | No saved network, or it can't be reached for 30 s | Join the Wi-Fi network `CARDio-XXXX` (password `heartbeat`, set in `config.h`); the card is at `192.168.4.1` |
 
-`XXXX` is the last two bytes of the card's MAC address. To put the card on your own Wi-Fi, connect to its access point and send the credentials from the app (or use the `wifi` serial command). They are stored in flash. As an idle access point the card looks for its saved network once a minute.
+`XXXX` is the last two bytes of the card's MAC address. To put the card on your own Wi-Fi, connect to its access point and send the credentials from the app (or use the `wifi` serial command). They are saved to flash once the card has actually joined; if it can't, it keeps its previous network. As an idle access point the card looks for its saved network once a minute.
 
 ### Protocol
 

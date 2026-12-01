@@ -30,7 +30,11 @@ bool provisioning = false;    // the app just sent credentials and is waiting to
 
 String deviceName;            // "CARDio-A1B2": AP name, shown in the app
 String hostName;              // "cardio-a1b2": mDNS / DHCP host name
-String ssid, password;        // saved network ("" = none)
+String ssid, password;        // network to join ("" = none)
+// New credentials are on trial until they work: only then are they saved, and
+// if they don't, the previous ones come back. A typo can't strand the card.
+bool onTrial = false;
+String previousSsid, previousPassword;
 
 // Credentials arriving from the app land here (web server task) and are picked
 // up by service() (main loop), so Wi-Fi is only ever driven from one task.
@@ -154,9 +158,9 @@ void startAccessPoint(uint32_t now) {
 // keepAp: stay reachable on the access point while trying (the app is on it,
 // waiting to hear whether the new credentials work).
 void startStation(uint32_t now, bool keepAp) {
+  WiFi.setHostname(hostName.c_str());  // only takes effect if set before the mode
   WiFi.mode(keepAp && apUp ? WIFI_AP_STA : WIFI_STA);
   if (!(keepAp && apUp)) apUp = false;
-  WiFi.setHostname(hostName.c_str());
   WiFi.setAutoReconnect(true);
   WiFi.begin(ssid.c_str(), password.c_str());
   WiFi.setSleep(false);  // modem sleep adds 100+ ms of jitter to the stream
@@ -239,6 +243,10 @@ void service(uint32_t now) {
         link = Link::Station;
         linkSince = now;
         startMdns();
+        if (onTrial) {
+          onTrial = false;
+          saveCredentials();
+        }
         if (provisioning) {
           sendWifiResult(true, nullptr);
           apStopAt = now + cfg::kApLingerMs;  // give the app a moment to read the reply
@@ -249,6 +257,11 @@ void service(uint32_t now) {
         const bool tellApp = provisioning;
         startAccessPoint(now);
         if (tellApp) sendWifiResult(false, "could not join the network");
+        if (onTrial) {
+          onTrial = false;
+          ssid = previousSsid;
+          password = previousPassword;
+        }
         provisioning = false;
       }
       break;
@@ -316,15 +329,20 @@ void send(const Frame& f) {
 bool pollCommand(Command* out) { return commandQueue && xQueueReceive(commandQueue, out, 0) == pdTRUE; }
 
 void setCredentials(const String& newSsid, const String& newPassword) {
+  if (!onTrial) {
+    previousSsid = ssid;
+    previousPassword = password;
+  }
+  onTrial = true;
   ssid = newSsid;
   password = newPassword;
-  saveCredentials();
   startStation(millis(), provisioning);
 }
 
 void forgetCredentials() {
   ssid = "";
   password = "";
+  onTrial = false;
   saveCredentials();
   provisioning = false;
   WiFi.disconnect();
