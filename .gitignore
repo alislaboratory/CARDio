@@ -1,1 +1,26 @@
 router/
+
+# PlatformIO build output
+firmware/.pio/
+
+# KiCad local state, caches and backups
+*.kicad_prl
+*-backups/
+_autosave-*
+*.lck
+fp-info-cache
+.history/
+\#auto_saved_files#
+
+# Local flash dumps (contain Wi-Fi credentials from old sketches)
+backup/
+
+# OS clutter
+.DS_Store
+Thumbs.db
+
+# Quick preview renders (hardware/render/render.py --preview)
+docs/images/renders/*_preview.jpg
+
+# Python bytecode
+__pycache__/
