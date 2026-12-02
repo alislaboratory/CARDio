@@ -2,7 +2,7 @@
 
     blender --background --factory-startup --python hardware/render/render.py -- [--preview] [shot ...]
 
-Shots: hero, top, back, macro, angle_back (default: all). Images are written to
+Shots: hero, top, back, macro, angle_back, thumb, pile, wallet (default: all). Images are written to
 docs/images/renders/<shot>.jpg; --preview writes small, fast <shot>_preview.jpg
 files instead. Needs rsvg-convert (librsvg) on the PATH to rasterise the Gerbers.
 """
