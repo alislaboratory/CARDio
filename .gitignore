@@ -18,3 +18,9 @@ backup/
 # OS clutter
 .DS_Store
 Thumbs.db
+
+# Quick preview renders (hardware/render/render.py --preview)
+docs/images/renders/*_preview.jpg
+
+# Python bytecode
+__pycache__/

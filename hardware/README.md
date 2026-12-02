@@ -1,8 +1,8 @@
 # CARDio hardware (Rev 3.0)
 
 <p align="center">
-  <img src="../docs/images/kicad_top.png" width="49%" alt="KiCad 3D render, front">
-  <img src="../docs/images/kicad_bottom.png" width="49%" alt="KiCad 3D render, back">
+  <img src="../docs/images/renders/top.jpg" width="49%" alt="Blender render, front">
+  <img src="../docs/images/renders/back.jpg" width="49%" alt="Blender render, back">
 </p>
 
 A credit-card-sized PCB: an ESP32-C3 reads a MAX30102 pulse sensor under your thumb and drives 13 RGB LEDs, 11 of them laid out along a brain, spinal cord and nerve roots drawn in silkscreen. Power and programming are both over USB-C.
@@ -27,6 +27,7 @@ A credit-card-sized PCB: an ESP32-C3 reads a MAX30102 pulse sensor under your th
 | [`fabrication/`](fabrication/) | What the cards were made from: Gerbers + drill (`CARDio_Rev3.0_gerbers.zip`), BOM and pick-and-place (CPL) for JLCPCB assembly. |
 | [`easyeda/`](easyeda/) | The original EasyEDA Standard sources the board was designed in (open them via *File → Open → EasyEDA…* in EasyEDA). |
 | [`tools/`](tools/) | The scripts used to convert the design to KiCad and to verify the conversion. |
+| [`render/`](render/) | Blender scripts that render the board from the Gerbers and pick-and-place file (the renders in the main README). |
 
 ## Block diagram
 

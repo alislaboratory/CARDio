@@ -1,11 +1,15 @@
 # CARDio: a heart-rate monitor business card
 
 <p align="center">
-  <img src="docs/images/board_front.jpg" width="49%" alt="CARDio, front">
-  <img src="docs/images/board_back.jpg" width="49%" alt="CARDio, back">
+  <img src="docs/images/renders/hero.jpg" alt="CARDio rendered in Blender: a heartbeat lighting up the LED nervous system">
 </p>
 
 **CARDio** is a PCB business card with a built-in heart-rate monitor. Put your thumb on the sensor and a nervous system drawn in silkscreen lights up in time with your heartbeat, coloured by your heart rate. Lift your thumb and it counts your BPM out on the LEDs.
+
+<p align="center">
+  <img src="docs/images/board_front.jpg" width="49%" alt="CARDio, front">
+  <img src="docs/images/board_back.jpg" width="49%" alt="CARDio, back">
+</p>
 
 <p align="center">
   <img src="docs/images/demo.webp" width="260" alt="CARDio measuring a heartbeat">
@@ -48,6 +52,19 @@ pio run -t upload
 ```
 
 That's it: no buttons, no adapters. The ESP32-C3 programs over its own USB port. `pio device monitor` opens a serial console. Type `help` for commands, such as `status`, a live `plot` of the sensor signal, or `demo 72` to show off the LEDs without a thumb.
+
+## Renders
+
+<p align="center">
+  <img src="docs/images/renders/top.jpg" width="49%" alt="Render of the front, LEDs mid-heartbeat">
+  <img src="docs/images/renders/back.jpg" width="49%" alt="Render of the back, with the name and URL bullet LEDs lit">
+</p>
+<p align="center">
+  <img src="docs/images/renders/macro.jpg" width="49%" alt="Close-up of the WS2812B LEDs along the spinal cord">
+  <img src="docs/images/renders/angle_back.jpg" width="49%" alt="The back of the card, tilted">
+</p>
+
+These are rendered in Blender (Cycles) straight from the fabrication files. The copper, solder mask and silkscreen come from the Gerbers, and every part is placed from the pick-and-place file. The LEDs show a resting heartbeat travelling up the tree in the firmware's own colours. To re-render after changing the board, see [`hardware/render/`](hardware/render/).
 
 ## Why?
 
