@@ -12,7 +12,7 @@ Heart-rate firmware for the CARDio Rev 3.0 business card (ESP32-C3, MAX30102, 13
 | Locked (5 consistent beats) | **Live**: every real heartbeat sends a lub-dub wave from the base of the cord up into the brain, in sync with your pulse. Colour = rate: blue < 60, teal/green 60–90, amber ≈ 100, red 130+. The back bullets thump red. |
 | Thumb lifted | **Readout**: your final BPM is counted out bottom-up, one digit at a time. 72 bpm = 7 LEDs in the rate colour, pause, then 2 LEDs in white. A zero is a single soft flash of the whole tree. |
 
-It also measures **SpO2** and streams everything to the **CARDio Companion** iPhone app over Wi-Fi; see *Wi-Fi and the phone app* below.
+It also measures **SpO2** and streams everything to the [**CARDio Companion**](https://github.com/alislaboratory/CARDio-Companion) iPhone app over Wi-Fi; see *Wi-Fi and the phone app* below.
 
 ## Build & flash
 
@@ -64,6 +64,8 @@ Oxygenated blood absorbs less red light and more infrared than deoxygenated bloo
 The curve is Maxim's, not one calibrated on this board, so treat the number as indicative. **CARDio is not a medical device.**
 
 ## Wi-Fi and the phone app
+
+The app lives in its own repository: [alislaboratory/CARDio-Companion](https://github.com/alislaboratory/CARDio-Companion).
 
 The card is always reachable one of two ways:
 
