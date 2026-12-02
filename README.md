@@ -22,6 +22,10 @@
 
 ## Using it
 
+<p align="center">
+  <img src="docs/images/renders/thumb.jpg" width="80%" alt="A thumb resting on the sensor of a plugged-in CARDio, a heartbeat lighting the LEDs">
+</p>
+
 1. **Plug it in** with a USB-C cable (any phone charger or computer). A spark climbs the spinal cord, the brain lights up, and the card gives its first heartbeat.
 2. **Idle:** the tree glows softly like starlight.
 3. **Rest your thumb** lightly on the "Place Thumb" pad and keep still. A violet scan sweeps upward while it finds your pulse. After 5 to 10 seconds, each real heartbeat sends a wave up the tree. The colour tells you the rate:
@@ -63,8 +67,12 @@ That's it: no buttons, no adapters. The ESP32-C3 programs over its own USB port.
   <img src="docs/images/renders/macro.jpg" width="49%" alt="Close-up of the WS2812B LEDs along the spinal cord">
   <img src="docs/images/renders/angle_back.jpg" width="49%" alt="The back of the card, tilted">
 </p>
+<p align="center">
+  <img src="docs/images/renders/pile.jpg" width="49%" alt="A pile of CARDio cards, the top one plugged in and glowing blue">
+  <img src="docs/images/renders/wallet.jpg" width="49%" alt="CARDio pulled half out of a leather wallet">
+</p>
 
-These are rendered in Blender (Cycles) straight from the fabrication files. The copper, solder mask and silkscreen come from the Gerbers, and every part is placed from the pick-and-place file. The LEDs show a resting heartbeat travelling up the tree in the firmware's own colours. To re-render after changing the board, see [`hardware/render/`](hardware/render/).
+These are rendered in Blender (Cycles) straight from the fabrication files. The copper, solder mask and silkscreen come from the Gerbers, and every part is placed from the pick-and-place file. The LEDs use the firmware's own colours: a resting heartbeat travelling up the tree, and a slower blue one on the pile. In the thumb shot, the sensor's red LED glows through the fingertip. The card in the wallet is dark because CARDio has no battery and only lights up on USB power. To re-render after changing the board, see [`hardware/render/`](hardware/render/).
 
 ## Why?
 

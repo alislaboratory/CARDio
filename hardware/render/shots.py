@@ -6,7 +6,7 @@ import math
 import os
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Vector
 
 QUALITY = "final"  # set by render()
 # Blender's bundled studio HDRI, used only for reflections.
@@ -231,23 +231,23 @@ def look_at(ob, target, roll=0.0):
         ob.rotation_euler.rotate(Euler((0, 0, roll)))
 
 
-# --------------------------------------------------------------------------- card pose & LEDs
-def card_objects():
-    root = bpy.data.objects["CARD_ROOT"]
-    return root, [o for o in bpy.data.objects if o.type in ('MESH', 'FONT') and is_child_of(o, root)]
+# --------------------------------------------------------------------------- cards, pose & LEDs
+def base_name(name):
+    """'LED3_window.002' -> 'LED3_window' (linked copies of the card get numeric suffixes)."""
+    return name.split(".")[0]
 
 
-def is_child_of(o, root):
-    p = o.parent
-    while p is not None:
-        if p == root:
-            return True
-        p = p.parent
-    return False
+def card_root(root=None):
+    return root or bpy.data.objects["CARD_ROOT"]
 
 
-def pose_card(loc=(0, 0, 0), rot=(0, 0, 0), drop=True, lift=0.0):
-    root, obs = card_objects()
+def card_objects(root=None):
+    root = card_root(root)
+    return root, [o for o in root.children_recursive if o.type in ('MESH', 'FONT')]
+
+
+def pose_card(loc=(0, 0, 0), rot=(0, 0, 0), drop=True, lift=0.0, root=None):
+    root, obs = card_objects(root)
     root.location = loc
     root.rotation_euler = rot
     bpy.context.view_layer.update()
@@ -258,30 +258,82 @@ def pose_card(loc=(0, 0, 0), rot=(0, 0, 0), drop=True, lift=0.0):
     return root
 
 
+def duplicate_card(name):
+    """Linked copy of the whole card (shares meshes and materials, own transforms and LED state)."""
+    src = bpy.data.objects["CARD_ROOT"]
+    parent = coll("Card_Copies")
+    c = bpy.data.collections.new(name)
+    parent.children.link(c)
+    mapping = {}
+    for o in [src] + list(src.children_recursive):
+        n = o.copy()
+        c.objects.link(n)
+        mapping[o] = n
+    for o, n in mapping.items():
+        if o.parent in mapping:
+            n.parent = mapping[o.parent]
+            n.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+    root = mapping[src]
+    root.name = name
+    return root
+
+
+def reset_props():
+    """Remove everything a previous shot added: props, card copies, glow lights; show the main card."""
+    for cname in ("Props", "LED_Lights", "Sensor_Light"):
+        clear_collection(cname)
+    copies = bpy.data.collections.get("Card_Copies")
+    if copies:
+        for c in list(copies.children):
+            for ob in list(c.objects):
+                bpy.data.objects.remove(ob, do_unlink=True)
+            bpy.data.collections.remove(c)
+    root, obs = card_objects()
+    root.parent = None
+    root.matrix_parent_inverse = Matrix.Identity(4)
+    root.scale = (1, 1, 1)
+    for o in [root] + obs:
+        o.hide_render = False
+    for block in (bpy.data.meshes, bpy.data.curves, bpy.data.lights):
+        for d in list(block):
+            if d.users == 0:
+                block.remove(d)
+
+
 def led_bodies():
-    """Collection of every LED part, excluded from the glow lights (light linking)."""
+    """Collection of every LED part on every card, excluded from the glow lights (light linking)."""
     lb = bpy.data.collections.get("LED_Bodies")
     if lb is None:
         lb = bpy.data.collections.new("LED_Bodies")  # not linked to the scene: linking-only
-        for root in bpy.data.objects:
-            if root.type == 'EMPTY' and (root.name.startswith("LED") or root.name == "PWR"):
-                for ch in root.children:
-                    lb.objects.link(ch)
-        for co in lb.collection_objects:
-            co.light_linking.link_state = 'EXCLUDE'
+    for ob in list(lb.objects):
+        lb.objects.unlink(ob)
+    for root in bpy.data.objects:
+        n = base_name(root.name)
+        if root.type == 'EMPTY' and (n.startswith("LED") or n == "PWR"):
+            for ch in root.children:
+                lb.objects.link(ch)
+    for co in lb.collection_objects:
+        co.light_linking.link_state = 'EXCLUDE'
     return lb
 
 
-def set_leds(colours, strength=30.0, light_w=0.012, light_coll="LED_Lights"):
-    """colours: {ref: (r,g,b,intensity)}; adds a small point light above each lit LED."""
-    c = clear_collection(light_coll)
+def set_leds(colours, strength=30.0, light_w=0.012, root=None, clear=True):
+    """colours: {ref: (r,g,b,intensity)} for one card; adds a small point light above each lit LED.
+
+    clear=True switches every LED on every card off first; pass clear=False to light another card.
+    """
+    root = card_root(root)
+    c = clear_collection("LED_Lights") if clear else coll("LED_Lights")
     lb = led_bodies()
-    for ob in bpy.data.objects:
-        if ob.name.endswith("_window"):
+    pool = bpy.data.objects if clear else root.children_recursive
+    for ob in pool:
+        if base_name(ob.name).endswith("_window"):
             ob["led_color"] = (0.0, 0.0, 0.0)
             ob["led_strength"] = 0.0
+    windows = {base_name(o.name)[:-len("_window")]: o for o in root.children_recursive
+               if base_name(o.name).endswith("_window")}
     for ref, (r, g, b, k) in colours.items():
-        win = bpy.data.objects.get(ref + "_window")
+        win = windows.get(ref)
         if win is None or k <= 0:
             continue
         win["led_color"] = (r, g, b)
@@ -298,7 +350,7 @@ def set_leds(colours, strength=30.0, light_w=0.012, light_coll="LED_Lights"):
         lo.light_linking.receiver_collection = lb
         lo.light_linking.blocker_collection = lb
     for ob in bpy.data.objects:  # mark window data dirty so the attribute updates
-        if ob.name.endswith("_window"):
+        if base_name(ob.name).endswith("_window"):
             ob.update_tag()
 
 
@@ -414,12 +466,77 @@ def shot_angle_back():
     setup_compositor(0.15)
 
 
+def shot_thumb():
+    """A thumb on the sensor while the card is plugged in: heartbeat on the tree, red glow in the thumb."""
+    import props
+    setup_render((2400, 1350), QUALITY)
+    setup_world(0.05, rot_z=2.2)
+    setup_floor((0.026, 0.027, 0.030), 0.5)
+    root = pose_card((0, 0, 0), (0, 0, 0))
+    props.build_usb_cable(root, floor_z=0.0)
+    props.build_thumb(props.props_collection(), root, heading_deg=52.0)
+    props.sensor_glow(root)
+    studio_lights(key=(-160, -230, 210), key_w=1.0, rim=(120, 270, 80), rim_w=0.8, fill=(250, -70, 110), fill_w=0.25)
+    set_leds(heartbeat_wave(72, front=0.55), strength=22, light_w=0.002)
+    camera("Cam_Thumb", (112, -170, 118), (6, -4, 4), lens=68, fstop=32, focus=(-4, -12, 8))
+    setup_compositor(0.15)
+
+
+PILE_POSES = [  # (position, rotation) each card is lowered onto the pile at (z is worked out);
+    # the last one is the lit, plugged-in card
+    ((0.0, 0.0, 6.0), (0.02, 0.0, 0.18)),
+    ((7.0, 5.0, 18.0), (math.pi + 0.03, 0.0, -0.36)),
+    ((-6.0, 3.0, 30.0), (0.04, -0.02, 0.55)),
+    ((4.0, -4.0, 42.0), (math.pi - 0.02, 0.03, -0.1)),
+    ((2.0, 1.0, 54.0), (0.03, 0.02, 0.26)),
+]
+
+
+def shot_pile():
+    """A loose pile of cards dropped on the table (rigid-body simulation); the top one is plugged in."""
+    import props
+    setup_render((2400, 1350), QUALITY)
+    setup_world(0.05, rot_z=2.2)
+    setup_floor((0.026, 0.027, 0.030), 0.5)
+    roots = [duplicate_card("CARD_%d" % i) for i in range(len(PILE_POSES) - 1)] + [card_root()]
+    props.drop_pile(roots, PILE_POSES)
+    top = roots[-1]
+    props.build_usb_cable(top, floor_z=0.0)
+    # rim kept low: the top cards tilt a few degrees and would otherwise mirror it
+    studio_lights(key=(-230, -170, 210), key_w=1.0, rim=(-150, 290, 60), rim_w=0.7, fill=(250, -60, 120), fill_w=0.22)
+    set_leds(heartbeat_wave(58, front=0.5), strength=22, light_w=0.002, root=top)
+    centre = sum((r.matrix_world.translation for r in roots), Vector()) / len(roots)
+    camera("Cam_Pile", (centre.x - 125, centre.y - 215, 115), (centre.x + 2, centre.y + 2, 4), lens=62, fstop=32,
+           focus=tuple(top.matrix_world @ Vector((18, 4, 1))))
+    setup_compositor(0.15)
+
+
+def shot_wallet():
+    """In a cognac bifold, pulled half out of the top pocket. Unplugged, so the LEDs are dark."""
+    import props
+    setup_render((2400, 1350), QUALITY)
+    setup_world(0.06, rot_z=0.8)
+    setup_floor((0.026, 0.027, 0.030), 0.5)
+    root = card_root()
+    props.build_wallet(root, cardio_lift=35.0, yaw_deg=-10.0)
+    studio_lights(key=(-190, -170, 250), key_w=1.1, rim=(90, 270, 110), rim_w=0.9, fill=(260, -80, 130), fill_w=0.25)
+    set_leds({}, strength=0.0, light_w=0.0)
+    bpy.context.view_layer.update()
+    c = root.matrix_world @ Vector((0, 4, 0))   # the part of the card out of the pocket
+    camera("Cam_Wallet", (c.x - 55, c.y - 175, c.z + 240), (c.x - 12, c.y - 12, c.z - 2), lens=58, fstop=24,
+           focus=tuple(c))
+    setup_compositor(0.0)
+
+
 SHOTS = {
     "top": shot_top,
     "back": shot_back,
     "hero": shot_hero,
     "macro": shot_macro,
     "angle_back": shot_angle_back,
+    "thumb": shot_thumb,
+    "pile": shot_pile,
+    "wallet": shot_wallet,
 }
 
 
@@ -427,6 +544,7 @@ def render(shot, out_path, quality="final"):
     """Set up one shot and render it to out_path (PNG or JPEG by extension)."""
     global QUALITY
     QUALITY = quality
+    reset_props()
     SHOTS[shot]()
     sc = bpy.context.scene
     if out_path.lower().endswith((".jpg", ".jpeg")):
