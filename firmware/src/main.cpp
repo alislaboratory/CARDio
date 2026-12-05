@@ -14,8 +14,8 @@
 //   * "park" (sent automatically by `pio run -t upload`) releases the bus
 //     before the upload resets the chip, and "reboot" does the same.
 //
-// Wi-Fi: the card streams heart rate, SpO2 and the pulse wave to the CARDio
-// Companion phone app over a WebSocket (net.h).
+// Bluetooth LE: the card streams heart rate, SpO2 and the pulse wave to the
+// CARDio Companion phone app (ble.h).
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -25,10 +25,10 @@
 
 #include <algorithm>
 
+#include "ble.h"
 #include "config.h"
 #include "display.h"
 #include "max30102.h"
-#include "net.h"
 #include "pulse.h"
 #include "spo2.h"
 
@@ -322,23 +322,24 @@ void processSample(const Max30102::Sample& s, uint32_t now) {
 // Telemetry to the phone app
 // ---------------------------------------------------------------------------
 
-const char* stateName() {
-  if (appState == AppState::Booting) return "boot";
-  if (appState == AppState::Parked) return "parked";
-  if (demoBpm > 0) return "demo";
-  if (!sensorOk) return "error";
-  if (fingerOn) return tracker.locked() ? "live" : "acquiring";
-  if (display.mode() == Display::Mode::Readout) return "readout";
-  return "idle";
+ble::State appStateForApp() {
+  using S = ble::State;
+  if (appState == AppState::Booting) return S::Boot;
+  if (appState == AppState::Parked) return S::Parked;
+  if (demoBpm > 0) return S::Demo;
+  if (!sensorOk) return S::Error;
+  if (fingerOn) return tracker.locked() ? S::Live : S::Acquiring;
+  if (display.mode() == Display::Mode::Readout) return S::Readout;
+  return S::Idle;
 }
 
 // Sends whatever has been collected since the last frame and starts a new one.
 void sendFrame(uint32_t now) {
   lastFrameSent = now;
-  if (net::clients() > 0) {
-    net::Frame f{};
+  if (ble::streaming()) {
+    ble::Frame f{};
     f.ms = now;
-    f.state = stateName();
+    f.state = appStateForApp();
     if (demoBpm > 0) {
       f.finger = f.locked = true;
       f.bpm = demoBpm;
@@ -358,7 +359,7 @@ void sendFrame(uint32_t now) {
     f.ibiMs = frameIbi;
     f.wave = waveBuf;
     f.waveCount = waveCount;
-    net::send(f);
+    ble::send(f);
   }
   waveCount = 0;
   frameIbi = 0;
@@ -453,9 +454,9 @@ void printStatus(uint32_t now) {
   logf("SpO2 %.1f%% (%s, R %.3f) | red level %.0f%% FS | red LED %.1f mA\n", oximeter.spo2(),
        oximeter.valid() ? "valid" : "no reading", oximeter.ratio(), 100 * redLevel / Max30102::kFullScale,
        redCurrent * 0.2f);
-  char wifi[200];
-  net::describe(wifi, sizeof(wifi));
-  logf("%s\n", wifi);
+  char link[120];
+  ble::describe(link, sizeof(link));
+  logf("%s\n", link);
   logf("uptime %lus | reset reason %s | i2c bus was stuck: %s\n", (unsigned long)(now / 1000),
                 resetReason(), busWasStuck ? "yes" : "no");
   logf("longest main-loop stall since boot: %lu ms\n", (unsigned long)longestStallMs);
@@ -468,9 +469,7 @@ void printHelp() {
   logf("  plot          toggle CSV stream: ir,red,filtered,amplitude,beat (100 Hz)\n");
   logf("  demo <bpm>    fake heartbeats to show off the LEDs (demo 0 = off)\n");
   logf("  readout <bpm> play the BPM readout animation\n");
-  logf("  wifi          Wi-Fi status\n");
-  logf("  wifi <ssid> <password>   join a network (use the app if the name has spaces)\n");
-  logf("  wifi forget   forget the network and host the CARDio-XXXX access point\n");
+  logf("  ble           Bluetooth status\n");
   logf("  park          release I2C so the chip can be reset/flashed safely\n");
   logf("  reboot        park, then restart\n");
 }
@@ -486,32 +485,17 @@ void reboot(uint32_t now) {
   ESP.restart();
 }
 
-void handleWifiCommand(String args) {
-  args.trim();
-  if (args == "forget") {
-    net::forgetCredentials();
-  } else if (args.length() > 0) {
-    const int space = args.indexOf(' ');
-    const String ssid = space < 0 ? args : args.substring(0, space);
-    String password = space < 0 ? String() : args.substring(space + 1);
-    password.trim();
-    net::setCredentials(ssid, password);
-  }
-  char wifi[200];
-  net::describe(wifi, sizeof(wifi));
-  logf("%s\n", wifi);
-}
-
-void handleCommand(String raw, uint32_t now) {
-  raw.trim();
-  String cmd = raw;
+void handleCommand(String cmd, uint32_t now) {
+  cmd.trim();
   cmd.toLowerCase();
   if (cmd == "park") {
     park(now);
   } else if (cmd == "reboot") {
     reboot(now);
-  } else if (cmd == "wifi" || cmd.startsWith("wifi ")) {
-    handleWifiCommand(raw.substring(4));  // not lower-cased: names and passwords are case-sensitive
+  } else if (cmd == "ble") {
+    char link[120];
+    ble::describe(link, sizeof(link));
+    logf("%s\n", link);
   } else if (cmd == "status" || cmd == "s") {
     printStatus(now);
   } else if (cmd == "plot" || cmd == "p") {
@@ -537,7 +521,7 @@ void pollSerial(uint32_t now) {
     if (c == '\n' || c == '\r') {
       if (line.length() > 0) handleCommand(line, now);
       line = "";
-    } else if (line.length() < 110) {  // room for "wifi <32-char name> <63-char password>"
+    } else if (line.length() < 32) {
       line += c;
     }
   }
@@ -578,17 +562,17 @@ void updateDisplayMode(uint32_t now) {
 }
 
 void pollApp(uint32_t now) {
-  net::Command c;
-  while (net::pollCommand(&c)) {
+  ble::Command c;
+  while (ble::pollCommand(&c)) {
     switch (c.type) {
-      case net::Command::Type::Demo:
+      case ble::Command::Type::Demo:
         setDemo(c.value, now);
         logf("app: demo %s\n", demoBpm > 0 ? String(demoBpm, 0).c_str() : "off");
         break;
-      case net::Command::Type::Readout:
+      case ble::Command::Type::Readout:
         if (c.value >= 1 && c.value < 1000) display.startReadout(int(lroundf(c.value)), now);
         break;
-      case net::Command::Type::Reboot:
+      case ble::Command::Type::Reboot:
         reboot(now);
         break;
     }
@@ -610,7 +594,7 @@ void setup() {
   Serial.setTxTimeoutMs(2);
 
   display.begin(millis());
-  net::begin();  // Wi-Fi doesn't touch the strap pins, so it can start straight away
+  ble::begin();  // the radio doesn't touch the strap pins, so it can start straight away
   logf("\nCARDio -- reset reason: %s. Type 'help' for commands.\n", resetReason());
 }
 
@@ -621,7 +605,7 @@ void loop() {
   lastLoop = now;
   pollSerial(now);
   pollApp(now);
-  net::service(now);
+  ble::service(now);
 
   switch (appState) {
     case AppState::Booting:
