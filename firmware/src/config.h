@@ -12,6 +12,8 @@ constexpr int kI2cScl = 8;   // MAX30102 SCL. Also a strap pin.
 
 namespace cfg {
 
+constexpr char kFirmwareVersion[] = "2.0.0";
+
 // --- Timing -----------------------------------------------------------------
 // I2C stays off for this long after every reset (it is the startup animation).
 // If a firmware ever misbehaves, this is the window in which a plain upload
@@ -57,5 +59,8 @@ constexpr int kMaxSettleSamples = 300;
 constexpr float kMinBpm = 35.0f;
 constexpr float kMaxBpm = 210.0f;
 constexpr int kLockBeats = 5;  // consistent beats before the reading is trusted
+
+// --- Bluetooth (CARDio Companion app) -----------------------------------------
+constexpr uint32_t kStatusFrameMs = 200;  // telemetry rate when the sensor isn't streaming
 
 }  // namespace cfg

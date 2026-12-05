@@ -37,6 +37,10 @@
 
 If it doesn't find your pulse, press more lightly and hold still. Warm hands work better than cold ones.
 
+## iPhone app
+
+[**CARDio Companion**](https://github.com/alislaboratory/CARDio-Companion) shows your heart rate, pulse wave and an SpO2 estimate live on an iPhone, over Bluetooth. It needs firmware 2.0 or later, on the `ble-companion` branch; see [Bluetooth and the phone app](firmware/README.md#bluetooth-and-the-phone-app).
+
 ## Repository layout
 
 | | |

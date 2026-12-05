@@ -12,6 +12,8 @@ Heart-rate firmware for the CARDio Rev 3.0 business card (ESP32-C3, MAX30102, 13
 | Locked (5 consistent beats) | **Live**: every real heartbeat sends a lub-dub wave from the base of the cord up into the brain, in sync with your pulse. Colour = rate: blue < 60, teal/green 60–90, amber ≈ 100, red 130+. The back bullets thump red. |
 | Thumb lifted | **Readout**: your final BPM is counted out bottom-up, one digit at a time. 72 bpm = 7 LEDs in the rate colour, pause, then 2 LEDs in white. A zero is a single soft flash of the whole tree. |
 
+It also measures **SpO2** and streams everything to the [**CARDio Companion**](https://github.com/alislaboratory/CARDio-Companion) iPhone app over Bluetooth; see *Bluetooth and the phone app* below.
+
 ## Build & flash
 
 Uses [PlatformIO](https://platformio.org/) (VS Code extension or CLI):
@@ -34,6 +36,7 @@ The card shows up as a USB serial port (115200 baud; the baud rate doesn't actua
 | `plot` | toggle a 100 Hz CSV stream: `ir,red,filtered,amplitude,beat` |
 | `demo 72` | fake heartbeats at 72 bpm (show off the LEDs without a thumb); `demo 0` stops |
 | `readout 72` | play the BPM readout animation |
+| `ble` | Bluetooth status: name, whether a phone is connected |
 | `park` | release I2C so the chip can be reset/flashed safely |
 | `reboot` | park, then restart |
 
@@ -46,6 +49,69 @@ The card shows up as a USB serial port (115200 baud; the baud rate doesn't actua
 5. **Beat detection**: peak picking with hysteresis. All thresholds scale with the last 2 s of peak-to-peak amplitude, so the dicrotic notch and small ripples are ignored.
 6. **BPM**: median of the last 7 inter-beat intervals. Intervals > 30% away from the median (missed beats, motion) are rejected. A reading only "locks" after 5 consistent beats in a row whose intervals agree within 35%, so a noisy, pressed-too-hard thumb won't produce a confident wrong number.
 7. **Clock**: the MAX30102's sample rate is measured against the ESP32's crystal, so the BPM doesn't inherit the sensor oscillator's tolerance.
+
+## How SpO2 is measured
+
+Oxygenated blood absorbs less red light and more infrared than deoxygenated blood, so the pulse is a different size in the two channels:
+
+1. Both LEDs are now auto-gained while a thumb is on the pad (the red LED used to sit at a fixed 3.2 mA glow).
+2. For each channel: **DC** = the slow level, **AC** = RMS of the 0.5–4 Hz band over the last 4 s.
+3. `R = (AC_red / DC_red) / (AC_ir / DC_ir)`, then `SpO2 = -45.060 R² + 30.354 R + 94.845` (Maxim's reference curve for the MAX30102).
+4. The value is only reported once the heart rate has locked and both channels have a real pulse.
+
+The curve is Maxim's, not one calibrated on this board, so treat the number as indicative. **CARDio is not a medical device.**
+
+## Bluetooth and the phone app
+
+The app lives in its own repository: [alislaboratory/CARDio-Companion](https://github.com/alislaboratory/CARDio-Companion).
+
+The card advertises over Bluetooth LE as `CARDio-XXXX`, where `XXXX` is the last two bytes of its MAC address. There's nothing to set up: open the app near the card and it connects. One phone at a time; the card advertises again as soon as it disconnects.
+
+It serves three GATT services:
+
+| Service | UUID | What for |
+| --- | --- | --- |
+| **Heart Rate** | `0x180D` (standard) | BPM, sensor contact and beat-to-beat (RR) intervals, so any heart-rate app can read the card. BPM is 0 until the reading locks. Body Sensor Location reads 3 (finger). |
+| **Device Information** | `0x180A` (standard) | Model Number (`CARDio Rev 3.0`) and Firmware Revision (`2.0.0`) |
+| **CARDio** | `49d50001-1061-4b7e-b4f6-d6eab3d3c6ca` | Telemetry and commands for the app, below. The card advertises this UUID; its name and the Heart Rate service are in the scan response. |
+
+### CARDio service
+
+| Characteristic | UUID | |
+| --- | --- | --- |
+| Telemetry | `49d50002-1061-4b7e-b4f6-d6eab3d3c6ca` | notify: one frame every 40 ms while the sensor runs, every 200 ms otherwise |
+| Command | `49d50003-1061-4b7e-b4f6-d6eab3d3c6ca` | write (with or without response) |
+
+Telemetry frame, little-endian, 18 bytes plus the wave:
+
+| Offset | Type | Field |
+| --- | --- | --- |
+| 0 | u8 | protocol version, `1` |
+| 1 | u8 | state: 0 `boot`, 1 `idle`, 2 `acquiring`, 3 `live`, 4 `readout`, 5 `parked`, 6 `error`, 7 `demo` |
+| 2 | u8 | flags: bit 0 = thumb on the sensor, bit 1 = heart rate locked (trusted) |
+| 3 | u8 | sequence number (wraps), to spot dropped frames |
+| 4 | u32 | card uptime, ms |
+| 8 | u16 | heart rate × 10, 0 if unknown |
+| 10 | u16 | SpO2 % × 10, 0 if unknown |
+| 12 | u16 | perfusion (pulse size as % of the steady IR level) × 100 |
+| 14 | u16 | inter-beat interval in ms if a beat was detected in this frame, else 0 |
+| 16 | u8 | progress towards a lock, 0–100 |
+| 17 | u8 | `n`, the number of wave samples that follow |
+| 18 | i16 × n | filtered pulse wave since the last frame (100 Hz, beats are peaks) |
+
+A frame is usually 26 bytes (4 samples). If the link's MTU is too small for all the samples, the oldest are dropped.
+
+Commands: an opcode, then for some a little-endian u16.
+
+| Bytes | |
+| --- | --- |
+| `01 <bpm>` | fake heartbeats (and a fake pulse wave / SpO2 98) at `bpm`; 0 stops |
+| `02 <bpm>` | play the BPM readout animation |
+| `03` | park, then restart |
+
+Anyone nearby can connect, as with any heart-rate strap; there's no pairing.
+
+The Wi-Fi version of this firmware (1.1.0: WebSocket, access point, Bonjour) is on the `wifi-companion` branch.
 
 ## The soft-brick, explained
 
@@ -69,6 +135,8 @@ A hardware fix for Rev 3.1: move the I2C lines off GPIO8/9 (and GPIO2), e.g. to 
 - `src/main.cpp`: app state machine, finger detection, auto gain, serial commands, park/boot safety
 - `src/max30102.*`: minimal sensor driver (burst FIFO reads)
 - `src/pulse.*`: filters, beat detector, BPM tracker
+- `src/spo2.*`: SpO2 estimate from the red/IR ratio
+- `src/ble.*`: Bluetooth LE: advertising, heart-rate service, telemetry and commands
 - `src/display.*`: all LED animations
 - `src/leds.*`: LED layout (from the pick-and-place file and schematic) and output with gamma
 - `src/config.h`: pins and tuning constants
